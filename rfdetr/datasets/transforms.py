@@ -1,7 +1,10 @@
 # ------------------------------------------------------------------------
-# LW-DETR
-# Copyright (c) 2024 Baidu. All Rights Reserved.
+# RF-DETR
+# Copyright (c) 2025 Roboflow. All Rights Reserved.
 # Licensed under the Apache License, Version 2.0 [see LICENSE for details]
+# ------------------------------------------------------------------------
+# Modified from LW-DETR (https://github.com/Atten4Vis/LW-DETR)
+# Copyright (c) 2024 Baidu. All Rights Reserved.
 # ------------------------------------------------------------------------
 # Modified from Conditional DETR (https://github.com/Atten4Vis/ConditionalDETR)
 # Copyright (c) 2021 Microsoft. All Rights Reserved.
@@ -249,6 +252,10 @@ class SquareResize(object):
             target["area"] = scaled_area
 
         target["size"] = torch.tensor([h, w])
+
+        if "masks" in target:
+            target['masks'] = interpolate(
+                target['masks'][:, None].float(), (h, w), mode="nearest")[:, 0] > 0.5
 
         return rescaled_img, target
 
