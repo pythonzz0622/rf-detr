@@ -28,7 +28,7 @@ class ModelConfig(BaseModel):
     amp: bool = True
     num_classes: int = 90
     pretrain_weights: Optional[str] = None
-    device: Literal["cpu", "cuda", "mps"] = DEVICE
+    device: Literal["cpu", "cuda:0", "cuda:1", "cuda:2", "cuda:3", "cuda", "mps"] = DEVICE
     resolution: int
     group_detr: int = 13
     gradient_checkpointing: bool = False
@@ -160,6 +160,8 @@ class TrainConfig(BaseModel):
     class_names: List[str] = None
     run_test: bool = True
     segmentation_head: bool = False
+    run_name: Optional[str] = None
+    model_name: Optional[str] = None
 
 
 class SegmentationTrainConfig(TrainConfig):

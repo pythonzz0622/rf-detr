@@ -499,7 +499,11 @@ class Model:
 
         if args.run_test:
             best_state_dict = torch.load(output_dir / 'checkpoint_best_total.pth', map_location='cpu', weights_only=False)['model']
-            model.load_state_dict(best_state_dict)
+            print(f"Loading best state dict to model: {model}")
+            if isinstance(model, torch.nn.parallel.DistributedDataParallel):
+                model.module.load_state_dict(best_state_dict)
+            else:
+                model.load_state_dict(best_state_dict)
             model.eval()
 
             test_stats, _ = evaluate(
@@ -512,9 +516,14 @@ class Model:
             results["class_map"]["test"] = test_metrics
             with open(output_dir / "results.json", "w") as f:
                 json.dump(results, f)
-
+        print(f"Loading best state dict to model: {model} stage 2")
         for callback in callbacks["on_train_end"]:
-            callback()
+            best_state_dict = torch.load(output_dir / 'checkpoint_best_total.pth', map_location='cpu', weights_only=False)['model']
+            if isinstance(model, torch.nn.parallel.DistributedDataParallel):
+                model.module.load_state_dict(best_state_dict)
+            else:
+                model.load_state_dict(best_state_dict)
+            callback(best_state_dict)
     
     def export(self, output_dir="output", infer_dir=None, simplify=False,  backbone_only=False, opset_version=17, verbose=True, force=False, shape=None, batch_size=1, **kwargs):
         """Export the trained model to ONNX format"""

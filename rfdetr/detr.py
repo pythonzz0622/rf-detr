@@ -181,7 +181,8 @@ class RFDETR:
             metrics_mlflow_sink = MetricsMLFlowSink(
                 output_dir=config.output_dir,
                 experiment_name=config.project,
-                run_name=config.run,
+                run_name=config.run_name,
+                model_name=config.model_name,
                 config=config.model_dump(),
             )
             self.callbacks["on_fit_epoch_end"].append(metrics_mlflow_sink.update)

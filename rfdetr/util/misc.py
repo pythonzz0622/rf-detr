@@ -416,8 +416,16 @@ def get_rank():
 
 
 def is_main_process():
-    return get_rank() == 0
-
+    # 환경 변수 우선 확인
+    if 'RANK' in os.environ:
+        return int(os.environ['RANK']) == 0
+    
+    # DDP 초기화된 경우
+    if dist.is_available() and dist.is_initialized():
+        return dist.get_rank() == 0
+    
+    # 싱글 GPU/CPU
+    return True
 
 def save_on_master(obj, f, *args, **kwargs):
     """

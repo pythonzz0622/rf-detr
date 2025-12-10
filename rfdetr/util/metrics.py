@@ -3,7 +3,10 @@ from typing import Optional
 
 import matplotlib.pyplot as plt
 import numpy as np
-
+import torch
+import tempfile
+import os
+import rfdetr.util.misc as utils
 try:
     from torch.utils.tensorboard import SummaryWriter
 except ModuleNotFoundError:
@@ -16,6 +19,7 @@ except ModuleNotFoundError:
 
 try:
     import mlflow
+    from mlflow.pyfunc import PythonModel
 except ModuleNotFoundError:
     mlflow = None
 
@@ -23,6 +27,23 @@ plt.ioff()
 
 PLOT_FILE_NAME = "metrics_plot.png"
 
+def make_state_dict_model(state_dict):
+    class StateDictModel(PythonModel):
+        def load_context(self, context):
+            self.state_dict = torch.load(context.artifacts["state_dict"])
+
+        def predict(self, context, model_input):
+            return {"message": "This is a state_dict wrapper"}
+
+    # delete=False로 파일 유지
+    tmpfile = tempfile.NamedTemporaryFile(delete=False, suffix=".pth")
+    torch.save(state_dict, tmpfile.name)
+    tmpfile.close()  # 파일 핸들 닫기
+
+    state_dict_path = tmpfile.name
+    artifacts = {"state_dict": state_dict_path}
+
+    return StateDictModel(), artifacts, state_dict_path  # 경로도 반환
 
 def safe_index(arr, idx):
     return arr[idx] if 0 <= idx < len(arr) else None
@@ -43,7 +64,7 @@ class MetricsPlotSink:
     def update(self, values: dict):
         self.history.append(values)
 
-    def save(self):
+    def save(self, *args, **kwargs):
         if not self.history:
             print("No data to plot.")
             return
@@ -270,13 +291,16 @@ class MetricsMLFlowSink:
         output_dir: str,
         experiment_name: Optional[str] = None,
         run_name: Optional[str] = None,
+        model_name: Optional[str] = None,
         config: Optional[dict] = None,
         track_system_metrics: bool = True,
     ):
         if not mlflow.is_tracking_uri_set():
             output_dir = Path(output_dir).absolute().as_uri()
             mlflow.set_tracking_uri(output_dir)
-
+        if not utils.is_main_process():
+            self.run = None
+            return
         if not mlflow:
             self.run = None
             print(
@@ -292,7 +316,9 @@ class MetricsMLFlowSink:
         )
 
         experiment_id = None
-
+        self.experiment_name = experiment_name
+        self.run_name = run_name
+        self.model_name = model_name
         if experiment_name:
             try:
                 experiment = mlflow.get_experiment_by_name(experiment_name)
@@ -361,8 +387,19 @@ class MetricsMLFlowSink:
 
         mlflow.log_metrics(metrics_dict, step=epoch)
 
-    def close(self):
-        if not mlflow or not self.run:
-            return
+    def close(self, best_state_dict):
+        state_dict_model, artifacts, state_dict_path = make_state_dict_model(best_state_dict)
+        if utils.is_main_process():
+            try:
+                mlflow.pyfunc.log_model(
+                    artifact_path=self.model_name,
+                    python_model=state_dict_model,
+                    artifacts=artifacts
+                )
+            finally:
+                # log_model 완료 후 임시 파일 삭제
+                if os.path.exists(state_dict_path):
+                    os.unlink(state_dict_path)
+
 
         mlflow.end_run()
